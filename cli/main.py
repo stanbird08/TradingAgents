@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Optional, List
 import datetime
 import typer
 from pathlib import Path
@@ -896,9 +896,93 @@ def format_tool_args(args, max_length=80) -> str:
         return result[:max_length - 3] + "..."
     return result
 
-def run_analysis():
-    # First get all user selections
-    selections = get_user_selections()
+PROVIDER_URLS = {
+    "openai": "https://api.openai.com/v1",
+    "google": "https://generativelanguage.googleapis.com/v1",
+    "anthropic": "https://api.anthropic.com/",
+    "xai": "https://api.x.ai/v1",
+    "openrouter": "https://openrouter.ai/api/v1",
+    "ollama": "http://localhost:11434/v1",
+}
+
+DEPTH_MAP = {
+    "shallow": 1,
+    "medium": 3,
+    "deep": 5,
+}
+
+ANALYST_MAP = {
+    "market": AnalystType.MARKET,
+    "social": AnalystType.SOCIAL,
+    "news": AnalystType.NEWS,
+    "fundamentals": AnalystType.FUNDAMENTALS,
+}
+
+
+def build_selections_from_params(
+    ticker: str,
+    date: str,
+    analysts: List[str],
+    depth: str,
+    provider: str,
+    quick_model: str,
+    deep_model: str,
+    thinking_level: Optional[str],
+    reasoning_effort: Optional[str],
+) -> dict:
+    """Build a selections dict from CLI parameters (no interactive prompts)."""
+    if date.lower() == "today":
+        date = datetime.datetime.now().strftime("%Y-%m-%d")
+
+    analysis_date = datetime.datetime.strptime(date, "%Y-%m-%d")
+    if analysis_date.date() > datetime.datetime.now().date():
+        raise typer.BadParameter(f"Analysis date cannot be in the future: {date}")
+
+    analyst_enums = []
+    for a in analysts:
+        key = a.strip().lower()
+        if key == "all":
+            analyst_enums = list(ANALYST_MAP.values())
+            break
+        if key not in ANALYST_MAP:
+            raise typer.BadParameter(
+                f"Unknown analyst '{a}'. Choose from: {', '.join(ANALYST_MAP.keys())}, all"
+            )
+        analyst_enums.append(ANALYST_MAP[key])
+
+    depth_key = depth.strip().lower()
+    if depth_key not in DEPTH_MAP:
+        raise typer.BadParameter(
+            f"Unknown depth '{depth}'. Choose from: {', '.join(DEPTH_MAP.keys())}"
+        )
+
+    provider_key = provider.strip().lower()
+    if provider_key not in PROVIDER_URLS:
+        raise typer.BadParameter(
+            f"Unknown provider '{provider}'. Choose from: {', '.join(PROVIDER_URLS.keys())}"
+        )
+
+    return {
+        "ticker": ticker.strip().upper(),
+        "analysis_date": date,
+        "analysts": analyst_enums,
+        "research_depth": DEPTH_MAP[depth_key],
+        "llm_provider": provider_key,
+        "backend_url": PROVIDER_URLS[provider_key],
+        "shallow_thinker": quick_model.strip(),
+        "deep_thinker": deep_model.strip(),
+        "google_thinking_level": thinking_level,
+        "openai_reasoning_effort": reasoning_effort,
+    }
+
+
+def run_analysis(
+    selections: Optional[dict] = None,
+    save_report: Optional[bool] = None,
+    show_report: Optional[bool] = None,
+):
+    if selections is None:
+        selections = get_user_selections()
 
     # Create config with selected research depth
     config = DEFAULT_CONFIG.copy()
@@ -1144,16 +1228,23 @@ def run_analysis():
     # Post-analysis prompts (outside Live context for clean interaction)
     console.print("\n[bold cyan]Analysis Complete![/bold cyan]\n")
 
-    # Prompt to save report
-    save_choice = typer.prompt("Save report?", default="Y").strip().upper()
-    if save_choice in ("Y", "YES", ""):
+    # Determine whether to save report
+    if save_report is None:
+        do_save = typer.prompt("Save report?", default="Y").strip().upper() in ("Y", "YES", "")
+    else:
+        do_save = save_report
+
+    if do_save:
         timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         default_path = Path.cwd() / "reports" / f"{selections['ticker']}_{timestamp}"
-        save_path_str = typer.prompt(
-            "Save path (press Enter for default)",
-            default=str(default_path)
-        ).strip()
-        save_path = Path(save_path_str)
+        if save_report is not None:
+            save_path = default_path
+        else:
+            save_path_str = typer.prompt(
+                "Save path (press Enter for default)",
+                default=str(default_path)
+            ).strip()
+            save_path = Path(save_path_str)
         try:
             report_file = save_report_to_disk(final_state, selections["ticker"], save_path)
             console.print(f"\n[green]✓ Report saved to:[/green] {save_path.resolve()}")
@@ -1161,15 +1252,48 @@ def run_analysis():
         except Exception as e:
             console.print(f"[red]Error saving report: {e}[/red]")
 
-    # Prompt to display full report
-    display_choice = typer.prompt("\nDisplay full report on screen?", default="Y").strip().upper()
-    if display_choice in ("Y", "YES", ""):
+    # Determine whether to display full report
+    if show_report is None:
+        do_show = typer.prompt("\nDisplay full report on screen?", default="Y").strip().upper() in ("Y", "YES", "")
+    else:
+        do_show = show_report
+
+    if do_show:
         display_complete_report(final_state)
 
 
 @app.command()
-def analyze():
-    run_analysis()
+def analyze(
+    ticker: Optional[str] = typer.Option(None, "--ticker", "-t", help="Ticker symbol (e.g. SPY, NVDA, CAT)"),
+    date: Optional[str] = typer.Option(None, "--date", "-d", help="Analysis date YYYY-MM-DD or 'today'"),
+    analysts: Optional[str] = typer.Option(None, "--analysts", "-a", help="Comma-separated analysts: market,social,news,fundamentals or 'all'"),
+    depth: Optional[str] = typer.Option(None, "--depth", help="Research depth: shallow, medium, deep"),
+    provider: Optional[str] = typer.Option(None, "--provider", "-p", help="LLM provider: openai, google, anthropic, xai, openrouter, ollama"),
+    quick_model: Optional[str] = typer.Option(None, "--quick-model", "-q", help="Quick-thinking model name (e.g. qwen3:1.7b)"),
+    deep_model: Optional[str] = typer.Option(None, "--deep-model", "-D", help="Deep-thinking model name (e.g. qwen3:latest)"),
+    thinking_level: Optional[str] = typer.Option(None, "--thinking-level", help="Google Gemini thinking level: high, minimal"),
+    reasoning_effort: Optional[str] = typer.Option(None, "--reasoning-effort", help="OpenAI reasoning effort: low, medium, high"),
+    save_report: Optional[bool] = typer.Option(None, "--save-report/--no-save-report", help="Save report to disk (default: prompt)"),
+    show_report: Optional[bool] = typer.Option(None, "--show-report/--no-show-report", help="Display full report on screen (default: prompt)"),
+):
+    """Run trading analysis. If all options are provided, runs non-interactively."""
+    has_params = all(v is not None for v in [ticker, date, analysts, depth, provider, quick_model, deep_model])
+    if has_params:
+        analyst_list = [a.strip() for a in analysts.split(",")]
+        selections = build_selections_from_params(
+            ticker=ticker,
+            date=date,
+            analysts=analyst_list,
+            depth=depth,
+            provider=provider,
+            quick_model=quick_model,
+            deep_model=deep_model,
+            thinking_level=thinking_level,
+            reasoning_effort=reasoning_effort,
+        )
+        run_analysis(selections, save_report=save_report, show_report=show_report)
+    else:
+        run_analysis(save_report=save_report, show_report=show_report)
 
 
 if __name__ == "__main__":
