@@ -23,6 +23,7 @@ chainlit = "*"
 rich = "*"
 typer = "*"
 questionary = "*"
+setuptools = "*"
 langchain-anthropic = "*"
 langchain-google-genai = "*"
 

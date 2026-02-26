@@ -128,60 +128,62 @@ def get_stock_stats_indicators_window(
         ),
     }
 
-    if indicator not in best_ind_params:
-        raise ValueError(
-            f"Indicator {indicator} is not supported. Please choose from: {list(best_ind_params.keys())}"
+    # Handle comma-separated indicators (smaller LLMs may pass all at once)
+    indicators = [i.strip() for i in indicator.split(",")]
+
+    for ind in indicators:
+        if ind not in best_ind_params:
+            raise ValueError(
+                f"Indicator {ind} is not supported. Please choose from: {list(best_ind_params.keys())}"
+            )
+
+    all_results = []
+
+    for ind in indicators:
+        end_date = curr_date
+        curr_date_dt = datetime.strptime(curr_date, "%Y-%m-%d")
+        before = curr_date_dt - relativedelta(days=look_back_days)
+
+        try:
+            indicator_data = _get_stock_stats_bulk(symbol, ind, curr_date)
+
+            current_dt = curr_date_dt
+            date_values = []
+
+            while current_dt >= before:
+                date_str = current_dt.strftime('%Y-%m-%d')
+
+                if date_str in indicator_data:
+                    indicator_value = indicator_data[date_str]
+                else:
+                    indicator_value = "N/A: Not a trading day (weekend or holiday)"
+
+                date_values.append((date_str, indicator_value))
+                current_dt = current_dt - relativedelta(days=1)
+
+            ind_string = ""
+            for date_str, value in date_values:
+                ind_string += f"{date_str}: {value}\n"
+
+        except Exception as e:
+            print(f"Error getting bulk stockstats data: {e}")
+            ind_string = ""
+            curr_date_dt = datetime.strptime(curr_date, "%Y-%m-%d")
+            while curr_date_dt >= before:
+                indicator_value = get_stockstats_indicator(
+                    symbol, ind, curr_date_dt.strftime("%Y-%m-%d")
+                )
+                ind_string += f"{curr_date_dt.strftime('%Y-%m-%d')}: {indicator_value}\n"
+                curr_date_dt = curr_date_dt - relativedelta(days=1)
+
+        all_results.append(
+            f"## {ind} values from {before.strftime('%Y-%m-%d')} to {end_date}:\n\n"
+            + ind_string
+            + "\n\n"
+            + best_ind_params.get(ind, "No description available.")
         )
 
-    end_date = curr_date
-    curr_date_dt = datetime.strptime(curr_date, "%Y-%m-%d")
-    before = curr_date_dt - relativedelta(days=look_back_days)
-
-    # Optimized: Get stock data once and calculate indicators for all dates
-    try:
-        indicator_data = _get_stock_stats_bulk(symbol, indicator, curr_date)
-        
-        # Generate the date range we need
-        current_dt = curr_date_dt
-        date_values = []
-        
-        while current_dt >= before:
-            date_str = current_dt.strftime('%Y-%m-%d')
-            
-            # Look up the indicator value for this date
-            if date_str in indicator_data:
-                indicator_value = indicator_data[date_str]
-            else:
-                indicator_value = "N/A: Not a trading day (weekend or holiday)"
-            
-            date_values.append((date_str, indicator_value))
-            current_dt = current_dt - relativedelta(days=1)
-        
-        # Build the result string
-        ind_string = ""
-        for date_str, value in date_values:
-            ind_string += f"{date_str}: {value}\n"
-        
-    except Exception as e:
-        print(f"Error getting bulk stockstats data: {e}")
-        # Fallback to original implementation if bulk method fails
-        ind_string = ""
-        curr_date_dt = datetime.strptime(curr_date, "%Y-%m-%d")
-        while curr_date_dt >= before:
-            indicator_value = get_stockstats_indicator(
-                symbol, indicator, curr_date_dt.strftime("%Y-%m-%d")
-            )
-            ind_string += f"{curr_date_dt.strftime('%Y-%m-%d')}: {indicator_value}\n"
-            curr_date_dt = curr_date_dt - relativedelta(days=1)
-
-    result_str = (
-        f"## {indicator} values from {before.strftime('%Y-%m-%d')} to {end_date}:\n\n"
-        + ind_string
-        + "\n\n"
-        + best_ind_params.get(indicator, "No description available.")
-    )
-
-    return result_str
+    return "\n\n---\n\n".join(all_results)
 
 
 def _get_stock_stats_bulk(
