@@ -11,8 +11,10 @@ def create_trader(llm, memory):
         sentiment_report = state["sentiment_report"]
         news_report = state["news_report"]
         fundamentals_report = state["fundamentals_report"]
+        market_index_report = state["market_index_report"]
+        sector_report = state["sector_report"]
 
-        curr_situation = f"{market_research_report}\n\n{sentiment_report}\n\n{news_report}\n\n{fundamentals_report}"
+        curr_situation = f"{market_index_report}\n\n{sector_report}\n\n{market_research_report}\n\n{sentiment_report}\n\n{news_report}\n\n{fundamentals_report}"
         past_memories = memory.get_memories(curr_situation, n_matches=2)
 
         past_memory_str = ""
@@ -24,7 +26,7 @@ def create_trader(llm, memory):
 
         context = {
             "role": "user",
-            "content": f"Based on a comprehensive analysis by a team of analysts, here is an investment plan tailored for {company_name}. This plan incorporates insights from current technical market trends, macroeconomic indicators, and social media sentiment. Use this plan as a foundation for evaluating your next trading decision.\n\nProposed Investment Plan: {investment_plan}\n\nLeverage these insights to make an informed and strategic decision.",
+            "content": f"Based on a comprehensive analysis by a team of analysts, here is an investment plan tailored for {company_name}. This plan incorporates insights from current technical market trends, macroeconomic indicators, and social media sentiment.\n\nMarket Regime Context: {market_index_report}\n\nSector Cycle Context: {sector_report}\n\nProposed Investment Plan: {investment_plan}\n\nIMPORTANT: Factor the market regime and sector cycle into your position sizing and conviction level. In a risk-off market, reduce position sizes. In a contracting sector, set more conservative price targets. Leverage these insights to make an informed and strategic decision.",
         }
 
         messages = [

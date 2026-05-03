@@ -38,7 +38,7 @@ class GraphSetup:
         self.conditional_logic = conditional_logic
 
     def setup_graph(
-        self, selected_analysts=["market", "social", "news", "fundamentals"]
+        self, selected_analysts=["market_index", "sector", "market", "social", "news", "fundamentals"]
     ):
         """Set up and compile the agent workflow graph.
 
@@ -56,6 +56,20 @@ class GraphSetup:
         analyst_nodes = {}
         delete_nodes = {}
         tool_nodes = {}
+
+        if "market_index" in selected_analysts:
+            analyst_nodes["market_index"] = create_market_index_analyst(
+                self.quick_thinking_llm
+            )
+            delete_nodes["market_index"] = create_msg_delete()
+            tool_nodes["market_index"] = self.tool_nodes["market_index"]
+
+        if "sector" in selected_analysts:
+            analyst_nodes["sector"] = create_sector_analyst(
+                self.quick_thinking_llm
+            )
+            delete_nodes["sector"] = create_msg_delete()
+            tool_nodes["sector"] = self.tool_nodes["sector"]
 
         if "market" in selected_analysts:
             analyst_nodes["market"] = create_market_analyst(

@@ -11,6 +11,22 @@ class ConditionalLogic:
         self.max_debate_rounds = max_debate_rounds
         self.max_risk_discuss_rounds = max_risk_discuss_rounds
 
+    def should_continue_market_index(self, state: AgentState):
+        """Determine if market index analysis should continue."""
+        messages = state["messages"]
+        last_message = messages[-1]
+        if last_message.tool_calls:
+            return "tools_market_index"
+        return "Msg Clear Market_index"
+
+    def should_continue_sector(self, state: AgentState):
+        """Determine if sector analysis should continue."""
+        messages = state["messages"]
+        last_message = messages[-1]
+        if last_message.tool_calls:
+            return "tools_sector"
+        return "Msg Clear Sector"
+
     def should_continue_market(self, state: AgentState):
         """Determine if market analysis should continue."""
         messages = state["messages"]

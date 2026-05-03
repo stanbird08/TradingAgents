@@ -61,6 +61,10 @@ class AgentState(MessagesState):
     ]
     fundamentals_report: Annotated[str, "Report from the Fundamentals Researcher"]
 
+    # macro context reports
+    market_index_report: Annotated[str, "Report from the Market Index Analyst on overall market regime"]
+    sector_report: Annotated[str, "Report from the Sector Analyst on industry cycle positioning"]
+
     # researcher team discussion step
     investment_debate_state: Annotated[
         InvestDebateState, "Current state of the debate on if to invest or not"

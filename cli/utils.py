@@ -4,6 +4,8 @@ from typing import List, Optional, Tuple, Dict
 from cli.models import AnalystType
 
 ANALYST_ORDER = [
+    ("Market Index Analyst", AnalystType.MARKET_INDEX),
+    ("Sector Analyst", AnalystType.SECTOR),
     ("Market Analyst", AnalystType.MARKET),
     ("Social Media Analyst", AnalystType.SOCIAL),
     ("News Analyst", AnalystType.NEWS),

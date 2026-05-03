@@ -10,6 +10,14 @@ from .y_finance import (
     get_income_statement as get_yfinance_income_statement,
     get_insider_transactions as get_yfinance_insider_transactions,
 )
+from .y_finance_market_index import (
+    get_market_index_data_yfinance,
+    get_market_breadth_yfinance,
+)
+from .y_finance_sector import (
+    get_sector_data_yfinance,
+    get_sector_comparison_yfinance,
+)
 from .yfinance_news import get_news_yfinance, get_global_news_yfinance
 from .alpha_vantage import (
     get_stock as get_alpha_vantage_stock,
@@ -57,7 +65,21 @@ TOOLS_CATEGORIES = {
             "get_global_news",
             "get_insider_transactions",
         ]
-    }
+    },
+    "market_index_data": {
+        "description": "Broad market index data and breadth indicators",
+        "tools": [
+            "get_market_index_data",
+            "get_market_breadth",
+        ]
+    },
+    "sector_data": {
+        "description": "Sector ETF data and sector comparison",
+        "tools": [
+            "get_sector_data",
+            "get_sector_comparison",
+        ]
+    },
 }
 
 VENDOR_LIST = [
@@ -106,6 +128,20 @@ VENDOR_METHODS = {
     "get_insider_transactions": {
         "alpha_vantage": get_alpha_vantage_insider_transactions,
         "yfinance": get_yfinance_insider_transactions,
+    },
+    # market_index_data
+    "get_market_index_data": {
+        "yfinance": get_market_index_data_yfinance,
+    },
+    "get_market_breadth": {
+        "yfinance": get_market_breadth_yfinance,
+    },
+    # sector_data
+    "get_sector_data": {
+        "yfinance": get_sector_data_yfinance,
+    },
+    "get_sector_comparison": {
+        "yfinance": get_sector_comparison_yfinance,
     },
 }
 

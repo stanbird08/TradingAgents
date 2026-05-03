@@ -51,6 +51,8 @@ class MessageBuffer:
 
     # Analyst name mapping
     ANALYST_MAPPING = {
+        "market_index": "Market Index Analyst",
+        "sector": "Sector Analyst",
         "market": "Market Analyst",
         "social": "Social Analyst",
         "news": "News Analyst",
@@ -61,6 +63,8 @@ class MessageBuffer:
     # analyst_key: which analyst selection controls this section (None = always included)
     # finalizing_agent: which agent must be "completed" for this report to count as done
     REPORT_SECTIONS = {
+        "market_index_report": ("market_index", "Market Index Analyst"),
+        "sector_report": ("sector", "Sector Analyst"),
         "market_report": ("market", "Market Analyst"),
         "sentiment_report": ("social", "Social Analyst"),
         "news_report": ("news", "News Analyst"),
@@ -169,6 +173,8 @@ class MessageBuffer:
         if latest_section and latest_content:
             # Format the current section for display
             section_titles = {
+                "market_index_report": "Market Index Analysis",
+                "sector_report": "Sector Analysis",
                 "market_report": "Market Analysis",
                 "sentiment_report": "Social Sentiment",
                 "news_report": "News Analysis",
@@ -188,9 +194,17 @@ class MessageBuffer:
         report_parts = []
 
         # Analyst Team Reports - use .get() to handle missing sections
-        analyst_sections = ["market_report", "sentiment_report", "news_report", "fundamentals_report"]
+        analyst_sections = ["market_index_report", "sector_report", "market_report", "sentiment_report", "news_report", "fundamentals_report"]
         if any(self.report_sections.get(section) for section in analyst_sections):
             report_parts.append("## Analyst Team Reports")
+            if self.report_sections.get("market_index_report"):
+                report_parts.append(
+                    f"### Market Index Analysis\n{self.report_sections['market_index_report']}"
+                )
+            if self.report_sections.get("sector_report"):
+                report_parts.append(
+                    f"### Sector Analysis\n{self.report_sections['sector_report']}"
+                )
             if self.report_sections.get("market_report"):
                 report_parts.append(
                     f"### Market Analysis\n{self.report_sections['market_report']}"
@@ -282,6 +296,8 @@ def update_display(layout, spinner_text=None, stats_handler=None, start_time=Non
     # Group agents by team - filter to only include agents in agent_status
     all_teams = {
         "Analyst Team": [
+            "Market Index Analyst",
+            "Sector Analyst",
             "Market Analyst",
             "Social Analyst",
             "News Analyst",
@@ -621,6 +637,14 @@ def save_report_to_disk(final_state, ticker: str, save_path: Path):
     # 1. Analysts
     analysts_dir = save_path / "1_analysts"
     analyst_parts = []
+    if final_state.get("market_index_report"):
+        analysts_dir.mkdir(exist_ok=True)
+        (analysts_dir / "market_index.md").write_text(final_state["market_index_report"], encoding="utf-8")
+        analyst_parts.append(("Market Index Analyst", final_state["market_index_report"]))
+    if final_state.get("sector_report"):
+        analysts_dir.mkdir(exist_ok=True)
+        (analysts_dir / "sector.md").write_text(final_state["sector_report"], encoding="utf-8")
+        analyst_parts.append(("Sector Analyst", final_state["sector_report"]))
     if final_state.get("market_report"):
         analysts_dir.mkdir(exist_ok=True)
         (analysts_dir / "market.md").write_text(final_state["market_report"], encoding="utf-8")
@@ -710,6 +734,10 @@ def display_complete_report(final_state):
 
     # I. Analyst Team Reports
     analysts = []
+    if final_state.get("market_index_report"):
+        analysts.append(("Market Index Analyst", final_state["market_index_report"]))
+    if final_state.get("sector_report"):
+        analysts.append(("Sector Analyst", final_state["sector_report"]))
     if final_state.get("market_report"):
         analysts.append(("Market Analyst", final_state["market_report"]))
     if final_state.get("sentiment_report"):
@@ -772,14 +800,18 @@ def update_research_team_status(status):
 
 
 # Ordered list of analysts for status transitions
-ANALYST_ORDER = ["market", "social", "news", "fundamentals"]
+ANALYST_ORDER = ["market_index", "sector", "market", "social", "news", "fundamentals"]
 ANALYST_AGENT_NAMES = {
+    "market_index": "Market Index Analyst",
+    "sector": "Sector Analyst",
     "market": "Market Analyst",
     "social": "Social Analyst",
     "news": "News Analyst",
     "fundamentals": "Fundamentals Analyst",
 }
 ANALYST_REPORT_MAP = {
+    "market_index": "market_index_report",
+    "sector": "sector_report",
     "market": "market_report",
     "social": "sentiment_report",
     "news": "news_report",
@@ -912,6 +944,8 @@ DEPTH_MAP = {
 }
 
 ANALYST_MAP = {
+    "market_index": AnalystType.MARKET_INDEX,
+    "sector": AnalystType.SECTOR,
     "market": AnalystType.MARKET,
     "social": AnalystType.SOCIAL,
     "news": AnalystType.NEWS,
@@ -1266,7 +1300,7 @@ def run_analysis(
 def analyze(
     ticker: Optional[str] = typer.Option(None, "--ticker", "-t", help="Ticker symbol (e.g. SPY, NVDA, CAT)"),
     date: Optional[str] = typer.Option(None, "--date", "-d", help="Analysis date YYYY-MM-DD or 'today'"),
-    analysts: Optional[str] = typer.Option(None, "--analysts", "-a", help="Comma-separated analysts: market,social,news,fundamentals or 'all'"),
+    analysts: Optional[str] = typer.Option(None, "--analysts", "-a", help="Comma-separated analysts: market_index,sector,market,social,news,fundamentals or 'all'"),
     depth: Optional[str] = typer.Option(None, "--depth", help="Research depth: shallow, medium, deep"),
     provider: Optional[str] = typer.Option(None, "--provider", "-p", help="LLM provider: openai, google, anthropic, xai, openrouter, ollama"),
     quick_model: Optional[str] = typer.Option(None, "--quick-model", "-q", help="Quick-thinking model name (e.g. qwen3:1.7b)"),

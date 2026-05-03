@@ -4,7 +4,9 @@
 
 TradingAgents is a **multi-agent LLM framework** built on [LangGraph](https://github.com/langchain-ai/langgraph) that simulates a full investment firm workflow to produce a BUY/SELL/HOLD decision for a given stock ticker and date. It uses two LLM tiers (`deep_think_llm` for managers/judges, `quick_think_llm` for analysts/researchers) and a BM25-based memory system for learning from past decisions.
 
-Key entry point: `main.py` → `TradingAgentsGraph.propagate(ticker, date)`
+Every individual stock recommendation is grounded in a **market coordinate system**: a Market Index Analyst first determines whether the broad market is risk-on or risk-off, and a Sector Analyst assesses where the stock's industry sits in the business cycle. These macro context reports flow through every downstream agent, ensuring that recommendations have "position awareness" rather than relying solely on static indicators.
+
+Key entry point: `main.py` -> `TradingAgentsGraph.propagate(ticker, date)`
 
 ---
 
@@ -12,40 +14,51 @@ Key entry point: `main.py` → `TradingAgentsGraph.propagate(ticker, date)`
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────┐
-│                        Phase 1: Data Collection                             │
+│                Phase 1: Data Collection (6 Analysts, Sequential)            │
 │                                                                             │
 │  START                                                                      │
 │    │                                                                        │
 │    ▼                                                                        │
-│  Market Analyst ──── tools: get_stock_data, get_indicators ──── loop ──┐    │
-│    │ (market_report)                                        ◄──────────┘    │
+│  Market Index Analyst ─── tools: get_market_index_data, ─── loop ──┐       │
+│    │ (market_index_report)       get_market_breadth        ◄───────┘       │
+│    │  "Is the market risk-on or risk-off?"                                 │
 │    ▼                                                                        │
-│  Social Media Analyst ──── tools: get_news ──── loop ──┐                    │
-│    │ (sentiment_report)                        ◄───────┘                    │
+│  Sector Analyst ─── tools: get_sector_data, ─── loop ──┐                   │
+│    │ (sector_report)     get_sector_comparison   ◄──────┘                   │
+│    │  "Where is this sector in its cycle?"                                 │
 │    ▼                                                                        │
-│  News Analyst ──── tools: get_news, get_global_news, ──── loop ──┐          │
-│    │ (news_report)   get_insider_transactions          ◄─────────┘          │
+│  Market Analyst ──── tools: get_stock_data, get_indicators ──── loop ──┐   │
+│    │ (market_report)                                        ◄──────────┘   │
 │    ▼                                                                        │
-│  Fundamentals Analyst ──── tools: get_fundamentals, ──── loop ──┐           │
-│    │ (fundamentals_report)  get_balance_sheet,          ◄───────┘           │
-│    │                        get_cashflow,                                   │
-│    │                        get_income_statement                            │
+│  Social Media Analyst ──── tools: get_news ──── loop ──┐                   │
+│    │ (sentiment_report)                        ◄───────┘                   │
+│    ▼                                                                        │
+│  News Analyst ──── tools: get_news, get_global_news, ──── loop ──┐         │
+│    │ (news_report)   get_insider_transactions          ◄─────────┘         │
+│    ▼                                                                        │
+│  Fundamentals Analyst ──── tools: get_fundamentals, ──── loop ──┐          │
+│    │ (fundamentals_report)  get_balance_sheet,          ◄───────┘          │
+│    │                        get_cashflow,                                  │
+│    │                        get_income_statement                           │
 │    ▼                                                                        │
 └────┼────────────────────────────────────────────────────────────────────────┘
+     │  All 6 reports available to downstream agents
      │
 ┌────┼────────────────────────────────────────────────────────────────────────┐
 │    │               Phase 2: Investment Debate                               │
 │    ▼                                                                        │
 │  Bull Researcher ◄────────────────────────────┐                             │
 │    │ (argues FOR investing)                    │                             │
+│    │  sees: 6 reports + macro context          │                            │
 │    │                                    debate rounds                       │
 │    ▼                                    (max_debate_rounds)                  │
 │  Bear Researcher ─────────────────────────────┘                             │
 │    │ (argues AGAINST investing)                                             │
+│    │  sees: 6 reports + macro context                                      │
 │    │                                                                        │
 │    ▼  (when rounds exhausted)                                               │
 │  Research Manager / Judge ──── deep_think_llm                               │
-│    │ (evaluates debate, produces investment_plan)                           │
+│    │ (evaluates debate, calibrates by market regime + sector cycle)         │
 │    ▼                                                                        │
 └────┼────────────────────────────────────────────────────────────────────────┘
      │
@@ -53,7 +66,7 @@ Key entry point: `main.py` → `TradingAgentsGraph.propagate(ticker, date)`
 │    │               Phase 3: Trading Decision                                │
 │    ▼                                                                        │
 │  Trader                                                                     │
-│    │ (generates trader_investment_plan with FINAL TRANSACTION PROPOSAL)     │
+│    │ (factors regime + cycle into position sizing and conviction)           │
 │    ▼                                                                        │
 └────┼────────────────────────────────────────────────────────────────────────┘
      │
@@ -61,17 +74,17 @@ Key entry point: `main.py` → `TradingAgentsGraph.propagate(ticker, date)`
 │    │               Phase 4: Risk Assessment Debate                          │
 │    ▼                                                                        │
 │  Aggressive Analyst ◄─────────────────────────┐                             │
-│    │ (champions high-risk/high-reward)         │                            │
+│    │ (must justify aggression in risk-off)     │                            │
 │    ▼                                    debate rounds                       │
 │  Conservative Analyst                   (max_risk_discuss_rounds)           │
-│    │ (emphasizes caution/downside)             │                            │
+│    │ (cites macro headwinds for caution)       │                            │
 │    ▼                                           │                            │
 │  Neutral Analyst ─────────────────────────────┘                             │
-│    │ (balanced perspective)                                                 │
+│    │ (calibrates balance by regime + cycle)                                 │
 │    │                                                                        │
 │    ▼  (when rounds exhausted)                                               │
 │  Risk Judge / Manager ──── deep_think_llm                                   │
-│    │ (final_trade_decision)                                                 │
+│    │ (factors regime + cycle into sizing, targets, stop-losses)             │
 │    ▼                                                                        │
 └────┼────────────────────────────────────────────────────────────────────────┘
      │
@@ -89,12 +102,14 @@ Key entry point: `main.py` → `TradingAgentsGraph.propagate(ticker, date)`
 
 ## Phase-by-Phase Breakdown
 
-### Phase 1: Data Collection (4 Analysts, Sequential)
+### Phase 1: Data Collection (6 Analysts, Sequential)
 
 Each analyst is a LangGraph **tool-calling agent** using the `quick_think_llm`. They loop calling tools until they have enough data, then produce a report stored in the shared `AgentState`.
 
 | Analyst | State Field | Tools Used | Purpose |
 |---|---|---|---|
+| **Market Index Analyst** | `market_index_report` | `get_market_index_data`, `get_market_breadth` | Broad market regime: VIX, S&P 500 vs 200-SMA, market RSI, golden/death cross |
+| **Sector Analyst** | `sector_report` | `get_sector_data`, `get_sector_comparison` | Sector cycle stage, stock vs sector relative strength, sector ETF trend |
 | Market Analyst | `market_report` | `get_stock_data`, `get_indicators` | Technical analysis: SMA, EMA, MACD, RSI, Bollinger, ATR, VWMA |
 | Social Media Analyst | `sentiment_report` | `get_news` | Company-specific social sentiment and chatter |
 | News Analyst | `news_report` | `get_news`, `get_global_news`, `get_insider_transactions` | Macro news, world affairs, insider activity |
@@ -102,25 +117,36 @@ Each analyst is a LangGraph **tool-calling agent** using the `quick_think_llm`. 
 
 Data comes from either **yfinance** or **Alpha Vantage** (configurable via `data_vendors` in config). Defined in `tradingagents/dataflows/`.
 
+#### Macro Context Effect on Downstream Agents
+
+The Market Index and Sector reports create a **market coordinate system** that influences all subsequent decisions:
+
+| Market Regime | Sector Cycle | Effect on Recommendations |
+|---|---|---|
+| Risk-On | Expansion | Full conviction, aggressive positioning supported |
+| Risk-On | Contraction | Moderate — sector headwind despite favorable market |
+| Risk-Off | Expansion | Moderate — sector strength buffers market weakness |
+| Risk-Off | Contraction | Maximum caution, reduced position sizes, tight stops |
+
 ### Phase 2: Investment Debate (Bull vs Bear)
 
-- **Bull Researcher** (`tradingagents/agents/researchers/bull_researcher.py`): Argues *for* investing, citing growth potential, competitive advantages, positive indicators
-- **Bear Researcher** (`tradingagents/agents/researchers/bear_researcher.py`): Argues *against* investing, citing risks, weaknesses, negative indicators
+- **Bull Researcher** (`tradingagents/agents/researchers/bull_researcher.py`): Argues *for* investing, must acknowledge macro headwinds in risk-off/contraction
+- **Bear Researcher** (`tradingagents/agents/researchers/bear_researcher.py`): Argues *against* investing, leverages macro headwinds to strengthen bear case
 - They alternate for `max_debate_rounds` rounds (default: 1 round = 2 turns)
 - Both pull from **BM25 memory** of past similar situations for learned lessons
-- **Research Manager** (`tradingagents/agents/managers/research_manager.py`): Uses `deep_think_llm` to judge the debate. Produces an `investment_plan` with a BUY/SELL/HOLD recommendation plus strategic actions
+- **Research Manager** (`tradingagents/agents/managers/research_manager.py`): Uses `deep_think_llm` to judge the debate. Calibrates recommendations by market regime and sector cycle. Produces an `investment_plan` with a BUY/SELL/HOLD recommendation plus strategic actions
 
 ### Phase 3: Trading Decision
 
-- **Trader** (`tradingagents/agents/trader/trader.py`): Receives the investment plan, incorporates past memory reflections, and produces a concrete `trader_investment_plan` with a FINAL TRANSACTION PROPOSAL
+- **Trader** (`tradingagents/agents/trader/trader.py`): Receives the investment plan plus macro context. Factors market regime and sector cycle into position sizing and conviction level. Produces a concrete `trader_investment_plan` with a FINAL TRANSACTION PROPOSAL
 
 ### Phase 4: Risk Assessment Debate (3-way)
 
-- **Aggressive Analyst** (`tradingagents/agents/risk_mgmt/aggressive_debator.py`): Champions bold, high-reward strategies
-- **Conservative Analyst** (`tradingagents/agents/risk_mgmt/conservative_debator.py`): Emphasizes caution and downside protection
-- **Neutral Analyst** (`tradingagents/agents/risk_mgmt/neutral_debator.py`): Provides balanced perspective
-- They rotate (Aggressive → Conservative → Neutral → Aggressive...) for `max_risk_discuss_rounds` rounds (default: 1 round = 3 turns)
-- **Risk Judge** (`tradingagents/agents/managers/risk_manager.py`): Uses `deep_think_llm` to evaluate the 3-way debate and produce the `final_trade_decision`
+- **Aggressive Analyst** (`tradingagents/agents/risk_mgmt/aggressive_debator.py`): Champions bold strategies — must justify aggression with data when market is risk-off
+- **Conservative Analyst** (`tradingagents/agents/risk_mgmt/conservative_debator.py`): Emphasizes caution — uses macro headwinds as evidence for reduced exposure
+- **Neutral Analyst** (`tradingagents/agents/risk_mgmt/neutral_debator.py`): Balanced perspective — calibrates lean (slightly aggressive vs slightly conservative) based on regime and cycle
+- They rotate (Aggressive -> Conservative -> Neutral -> Aggressive...) for `max_risk_discuss_rounds` rounds (default: 1 round = 3 turns)
+- **Risk Judge** (`tradingagents/agents/managers/risk_manager.py`): Uses `deep_think_llm` to evaluate the 3-way debate. Must explicitly factor market regime and sector cycle into position sizing, target price, and stop-loss recommendations. Produces the `final_trade_decision`
 
 ### Phase 5: Signal Processing
 
@@ -137,6 +163,7 @@ After trading results are known, `reflect_and_remember()` can be called (see `tr
          │
          ▼
      Reflector (LLM reviews decisions vs. outcomes)
+         │  (now includes market regime + sector cycle in situation context)
          │
          ├──▶ Bull Memory
          ├──▶ Bear Memory
@@ -145,7 +172,7 @@ After trading results are known, `reflect_and_remember()` can be called (see `tr
          └──▶ Risk Manager Memory
 ```
 
-Each agent's decisions are reviewed against actual returns. The LLM generates lessons learned, which are stored in **BM25-indexed memory** (`tradingagents/agents/utils/memory.py`). On future runs, agents retrieve similar past situations to avoid repeating mistakes.
+Each agent's decisions are reviewed against actual returns. The LLM generates lessons learned, which are stored in **BM25-indexed memory** (`tradingagents/agents/utils/memory.py`). On future runs, agents retrieve similar past situations (including macro context) to avoid repeating mistakes.
 
 ---
 
@@ -154,6 +181,7 @@ Each agent's decisions are reviewed against actual returns. The LLM generates le
 All agents communicate through a shared LangGraph state defined in `tradingagents/agents/utils/agent_states.py`:
 
 - **Input**: `company_of_interest`, `trade_date`, `messages`
+- **Macro context reports**: `market_index_report`, `sector_report`
 - **Analyst reports**: `market_report`, `sentiment_report`, `news_report`, `fundamentals_report`
 - **Investment debate**: `investment_debate_state` (InvestDebateState with bull/bear history, count, judge decision)
 - **Trader output**: `trader_investment_plan`, `investment_plan`
@@ -171,7 +199,7 @@ All agents communicate through a shared LangGraph state defined in `tradingagent
 | `quick_think_llm` | Model for analysts/researchers | `deepseek-r1:1.5b` |
 | `max_debate_rounds` | Investment debate length | `1` |
 | `max_risk_discuss_rounds` | Risk debate length | `1` |
-| `data_vendors` | Per-category data source | `yfinance` for all |
+| `data_vendors` | Per-category data source | `yfinance` for all (6 categories) |
 
 ---
 
@@ -188,6 +216,8 @@ tradingagents/
 │   └── signal_processing.py   # BUY/SELL/HOLD extraction
 ├── agents/
 │   ├── analysts/
+│   │   ├── market_index_analyst.py  # NEW: Broad market regime assessment
+│   │   ├── sector_analyst.py        # NEW: Sector cycle positioning
 │   │   ├── market_analyst.py
 │   │   ├── social_media_analyst.py
 │   │   ├── news_analyst.py
@@ -207,8 +237,16 @@ tradingagents/
 │   └── utils/
 │       ├── agent_states.py
 │       ├── agent_utils.py
+│       ├── market_index_tools.py    # NEW: Market index data tool wrappers
+│       ├── sector_tools.py          # NEW: Sector data tool wrappers
 │       └── memory.py
-├── dataflows/                 # Data fetching (yfinance, Alpha Vantage)
+├── dataflows/
+│   ├── y_finance_market_index.py    # NEW: Market index data fetching
+│   ├── y_finance_sector.py          # NEW: Sector ETF data fetching
+│   ├── y_finance.py
+│   ├── yfinance_news.py
+│   ├── interface.py                 # Data routing (now 6 categories)
+│   └── ...                          # Alpha Vantage implementations
 ├── llm_clients/               # LLM provider abstraction (OpenAI, Ollama, Google, Anthropic)
 └── default_config.py
 ```

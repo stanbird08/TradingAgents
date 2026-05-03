@@ -18,6 +18,14 @@ from tradingagents.agents.utils.news_data_tools import (
     get_insider_transactions,
     get_global_news
 )
+from tradingagents.agents.utils.market_index_tools import (
+    get_market_index_data,
+    get_market_breadth,
+)
+from tradingagents.agents.utils.sector_tools import (
+    get_sector_data,
+    get_sector_comparison,
+)
 
 def create_msg_delete():
     def delete_messages(state):

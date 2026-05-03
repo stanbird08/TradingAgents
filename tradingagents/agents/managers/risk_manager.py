@@ -13,9 +13,11 @@ def create_risk_manager(llm, memory):
         news_report = state["news_report"]
         fundamentals_report = state["fundamentals_report"]
         sentiment_report = state["sentiment_report"]
+        market_index_report = state["market_index_report"]
+        sector_report = state["sector_report"]
         trader_plan = state["investment_plan"]
 
-        curr_situation = f"{market_research_report}\n\n{sentiment_report}\n\n{news_report}\n\n{fundamentals_report}"
+        curr_situation = f"{market_index_report}\n\n{sector_report}\n\n{market_research_report}\n\n{sentiment_report}\n\n{news_report}\n\n{fundamentals_report}"
         past_memories = memory.get_memories(curr_situation, n_matches=2)
 
         past_memory_str = ""
@@ -36,10 +38,20 @@ Deliverables:
 
 ---
 
+**Macro Context:**
+Market Regime Report: {market_index_report}
+Sector Cycle Report: {sector_report}
+
 **Analysts Debate History:**  
 {history}
 
 ---
+
+CRITICAL: Factor the market regime and sector cycle into your final decision. Specifically:
+- In a RISK-OFF market: raise the bar for Buy recommendations, reduce suggested position sizes, and set tighter stop-losses.
+- In a CONTRACTING sector: apply more conservative price targets, even for stocks with strong fundamentals.
+- In a RISK-ON market with an EXPANDING sector: you may support more aggressive positioning if the debate evidence supports it.
+Your final recommendation must explicitly state how the market regime and sector cycle influenced your position sizing and target price.
 
 Focus on actionable insights and continuous improvement. Build on past lessons, critically evaluate all perspectives, and ensure each decision advances better outcomes."""
 
